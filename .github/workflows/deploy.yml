@@ -1,0 +1,49 @@
+name: Deploy Registry Index
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  deploy:
+    name: Deploy to GitHub Pages
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate index.json
+        run: |
+          jq -e '.version and .updated_at and .packs' index.json
+          jq -e '.packs[] | select(.id and .name and .version and .author and .description and .tags and .download_url and .signature and .created_at and .updated_at)' index.json
+
+      - name: Verify pack files exist
+        run: |
+          for pack in $(jq -r '.packs[].download_url' index.json | sed 's|.*/packs/||'); do
+            if [[ ! -f "packs/$pack" ]]; then
+              echo "ERROR: Missing pack file: packs/$pack"
+              exit 1
+            fi
+          done
+          echo "All pack files present"
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v4
+
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: .
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
