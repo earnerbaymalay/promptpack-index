@@ -1,0 +1,57 @@
+name: Validate Registry Index
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+    branches: [master, main]
+  workflow_dispatch:
+
+jobs:
+  validate:
+    name: Validate index.json & Pack Integrity
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate schema, signatures, and paid-pack privacy
+        run: |
+          python3 - <<'PY'
+          import json, pathlib, re, sys
+
+          root = pathlib.Path(".")
+          doc = json.loads((root / "index.json").read_text(encoding="utf-8"))
+          assert isinstance(doc.get("packs"), list) and len(doc["packs"]) > 0, "packs array required"
+
+          hex_sig_re = re.compile(r"^[0-9a-f]{128}$")
+          public_packs = {}
+          for p in (root / "packs").glob("*.promptpack"):
+              pdata = json.loads(p.read_text(encoding="utf-8"))
+              public_packs[pdata["metadata"]["id"]] = (p.name, pdata)
+
+          for entry in doc["packs"]:
+              pid = entry["id"]
+              sig = entry.get("signature", "")
+              price = entry.get("price_usd") or 0
+              url = entry.get("download_url", "")
+
+              assert hex_sig_re.match(sig), f"Pack {pid} has invalid/placeholder signature: {sig!r}"
+
+              if price > 0:
+                  assert url == "", f"Paid pack {pid} must not expose a public download_url"
+                  assert pid not in public_packs, f"Paid pack {pid} must not be committed under packs/"
+              else:
+                  assert pid in public_packs, f"Free pack {pid} missing from packs/"
+                  fname, pdata = public_packs[pid]
+                  assert pdata["signature"]["signature"] == sig, f"Signature mismatch for {fname}"
+                  assert url.endswith(f"/packs/{fname}"), f"Unexpected download_url for {fname}: {url}"
+
+          print(f"Validated {len(doc['packs'])} catalog entries ({len(public_packs)} public free packs).")
+          PY
