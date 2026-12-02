@@ -19,4 +19,7 @@ Every pull request is validated automatically by `.github/workflows/validate-ind
 
 ## License
 
-MIT — see [LICENSE](./LICENSE).
+Licensed under the [Apache License 2.0](LICENSE). You may use, modify and redistribute this project, including commercially, provided you keep the copyright notice and the [NOTICE](NOTICE) file, credit the original project and author (earnerbaymalay), and state any changes you made. The name "PromptPack Index" and related branding are not licensed for use as the name of a derivative product.
+
+If you build on PromptPack Index, please link to https://github.com/earnerbaymalay/promptpack-index in your README or credits screen.
+
